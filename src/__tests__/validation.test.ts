@@ -129,6 +129,11 @@ describe('GetTasksInputSchema', () => {
     expect(result.success).toBe(true);
   });
 
+  it('should accept completed filter', () => {
+    const result = GetTasksInputSchema.safeParse({ filter: 'completed' });
+    expect(result.success).toBe(true);
+  });
+
   it('should reject invalid filter', () => {
     const result = GetTasksInputSchema.safeParse({ filter: 'invalid' });
     expect(result.success).toBe(false);

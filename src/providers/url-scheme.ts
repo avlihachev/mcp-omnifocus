@@ -2,7 +2,7 @@ import { execFile } from "child_process";
 import { promisify } from "util";
 import { homedir } from "os";
 import Database from "better-sqlite3";
-import type { OmniFocusProvider, OmniFocusTask, CreateTaskInput, UpdateTaskInput, OmniFocusConfig } from "../types.js";
+import type { OmniFocusProvider, OmniFocusTask, CreateTaskInput, UpdateTaskInput, OmniFocusConfig, TaskFilter } from "../types.js";
 import { DEFAULT_TASK_LIMIT } from "../types.js";
 
 const execFileAsync = promisify(execFile);
@@ -25,19 +25,21 @@ export class UrlSchemeProvider implements OmniFocusProvider {
     Object.assign(this.config, newConfig);
   }
 
-  async getTasks(filter?: "flagged" | "due_today" | "all"): Promise<OmniFocusTask[]> {
+  async getTasks(filter?: TaskFilter): Promise<OmniFocusTask[]> {
     const db = getDatabase(true);
 
     try {
-      let whereClause = "t.dateCompleted IS NULL";
+      let whereClause = "";
 
-      if (filter === "flagged") {
-        whereClause += " AND t.flagged = 1";
+      if (filter === "completed") {
+        whereClause = "t.dateCompleted IS NOT NULL";
+      } else if (filter === "flagged") {
+        whereClause = "t.dateCompleted IS NULL AND t.flagged = 1";
       } else if (filter === "due_today") {
         // '+31 years' converts Core Data epoch (2001) to Unix epoch (1970)
-        whereClause += " AND date(t.dateDue, 'unixepoch', '+31 years') = date('now')";
+        whereClause = "t.dateCompleted IS NULL AND date(t.dateDue, 'unixepoch', '+31 years') = date('now')";
       } else if (!filter || filter === "all") {
-        whereClause += " AND (t.flagged = 1 OR date(t.dateDue, 'unixepoch', '+31 years') <= date('now'))";
+        whereClause = "t.dateCompleted IS NULL AND (t.flagged = 1 OR date(t.dateDue, 'unixepoch', '+31 years') <= date('now'))";
       }
 
       const query = `

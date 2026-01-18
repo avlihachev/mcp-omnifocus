@@ -64,14 +64,14 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
     tools: [
       {
         name: "omnifocus_get_tasks",
-        description: `Get tasks from OmniFocus. Filter by flagged, due today, or all. Detected version: ${version}`,
+        description: `Get tasks from OmniFocus. Filter by flagged, due today, all, or completed. Detected version: ${version}`,
         inputSchema: {
           type: "object",
           properties: {
             filter: {
               type: "string",
-              enum: ["flagged", "due_today", "all"],
-              description: "Filter tasks: flagged, due_today, or all (default: flagged + due today)"
+              enum: ["flagged", "due_today", "all", "completed"],
+              description: "Filter tasks: flagged, due_today, all (active), or completed"
             }
           }
         }

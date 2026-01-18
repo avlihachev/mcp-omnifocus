@@ -24,8 +24,10 @@ export interface UpdateTaskInput {
   dueDate?: string;
 }
 
+export type TaskFilter = "flagged" | "due_today" | "all" | "completed";
+
 export interface GetTasksInput {
-  filter?: "flagged" | "due_today" | "all";
+  filter?: TaskFilter;
 }
 
 export interface CompleteTaskInput {
@@ -45,7 +47,7 @@ export interface OmniFocusProvider {
   config: OmniFocusConfig;
   setConfig(config: Partial<OmniFocusConfig>): void;
   version: OmniFocusVersion;
-  getTasks(filter?: "flagged" | "due_today" | "all"): Promise<OmniFocusTask[]>;
+  getTasks(filter?: TaskFilter): Promise<OmniFocusTask[]>;
   createTask(input: CreateTaskInput): Promise<{ success: boolean; taskId?: string; warning?: string }>;
   updateTask(input: UpdateTaskInput): Promise<{ success: boolean; warning?: string }>;
   completeTask(taskId: string): Promise<{ success: boolean; warning?: string }>;

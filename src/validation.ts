@@ -52,7 +52,7 @@ export const CompleteTaskInputSchema = z.object({
 });
 
 export const GetTasksInputSchema = z.object({
-  filter: z.enum(["flagged", "due_today", "all"]).optional(),
+  filter: z.enum(["flagged", "due_today", "all", "completed"]).optional(),
 });
 
 export const SetConfigInputSchema = z.object({

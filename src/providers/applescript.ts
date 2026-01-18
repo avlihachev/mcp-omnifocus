@@ -1,5 +1,5 @@
 import { spawn } from "child_process";
-import type { OmniFocusProvider, OmniFocusTask, CreateTaskInput, UpdateTaskInput, OmniFocusConfig } from "../types.js";
+import type { OmniFocusProvider, OmniFocusTask, CreateTaskInput, UpdateTaskInput, OmniFocusConfig, TaskFilter } from "../types.js";
 import { DEFAULT_TASK_LIMIT } from "../types.js";
 
 async function runAppleScript(script: string): Promise<string> {
@@ -54,13 +54,18 @@ export class AppleScriptProvider implements OmniFocusProvider {
     Object.assign(this.config, newConfig);
   }
 
-  async getTasks(filter?: "flagged" | "due_today" | "all"): Promise<OmniFocusTask[]> {
+  async getTasks(filter?: TaskFilter): Promise<OmniFocusTask[]> {
     let condition = "";
     if (filter === "flagged") {
       condition = "whose flagged is true";
     } else if (filter === "due_today") {
       condition = "whose due date is not missing value and due date < (current date) + 1 * days";
+    } else if (filter === "completed") {
+      condition = "whose completed is true";
     }
+
+    const showCompleted = filter === "completed";
+    const completedCheck = showCompleted ? "completed of t is true" : "completed of t is false";
 
     const script = `
       tell application "OmniFocus"
@@ -68,11 +73,12 @@ export class AppleScriptProvider implements OmniFocusProvider {
           set taskList to {}
           set theTasks to flattened tasks ${condition}
           repeat with t in theTasks
-            if completed of t is false then
+            if ${completedCheck} then
               set taskId to id of t
               set taskName to name of t
               set taskNote to note of t
               set taskFlagged to flagged of t
+              set taskCompleted to completed of t
               set taskDue to ""
               if due date of t is not missing value then
                 set taskDue to (due date of t) as «class isot» as string
@@ -81,7 +87,7 @@ export class AppleScriptProvider implements OmniFocusProvider {
               try
                 set projectName to name of containing project of t
               end try
-              set end of taskList to taskId & "|||" & taskName & "|||" & taskNote & "|||" & taskFlagged & "|||" & taskDue & "|||" & projectName
+              set end of taskList to taskId & "|||" & taskName & "|||" & taskNote & "|||" & taskFlagged & "|||" & taskDue & "|||" & projectName & "|||" & taskCompleted
             end if
           end repeat
           set AppleScript's text item delimiters to "
@@ -97,7 +103,7 @@ export class AppleScriptProvider implements OmniFocusProvider {
 
     // use newline-based delimiter to handle commas in task names
     return result.split("\n---TASK---\n").map(line => {
-      const [id, name, note, flagged, dueDate, project] = line.split("|||");
+      const [id, name, note, flagged, dueDate, project, completed] = line.split("|||");
       return {
         id,
         name,
@@ -105,7 +111,7 @@ export class AppleScriptProvider implements OmniFocusProvider {
         flagged: flagged === "true",
         dueDate: dueDate || undefined,
         project: project || undefined,
-        completed: false
+        completed: completed === "true"
       };
     });
   }
