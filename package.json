@@ -2,7 +2,7 @@
   "name": "mcp-omnifocus",
   "version": "0.2.0",
   "description": "MCP server for OmniFocus that works without Pro: reads the local database read-only and adds tasks through the URL scheme",
-  "author": "Mikhail Lihachev",
+  "author": "Alexander Likhachev",
   "license": "MIT",
   "repository": {
     "type": "git",
