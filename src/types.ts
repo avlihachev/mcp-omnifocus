@@ -33,3 +33,23 @@ export interface TaskList {
   total: number;
   tasks: TaskRecord[];
 }
+
+export interface ProjectRecord {
+  id: string;
+  name: string;
+  folder?: string;
+  status: string;
+  remainingTasks: number;
+  availableTasks: number;
+  dueDate?: string;
+  flagged: boolean;
+  link: string;
+}
+
+export interface TagRecord {
+  id: string;
+  name: string;
+  parent?: string;
+  remainingTasks: number;
+  availableTasks: number;
+}
