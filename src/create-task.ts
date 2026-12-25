@@ -114,9 +114,9 @@ function recentActions(db: DatabaseSync, addedSince: number): CreatedRow[] {
 function recentActionIds(dbPath: string, addedSince: number): Set<string> {
   try {
     return withDatabase(dbPath, (db) => new Set(recentActions(db, addedSince).map((row) => row.id)));
-  } catch (error) {
-    if (error instanceof DatabaseUnavailableError) return new Set();
-    throw error;
+  } catch {
+    // sending the task does not depend on the database; the poll reports what is wrong with it
+    return new Set();
   }
 }
 

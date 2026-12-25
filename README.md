@@ -21,7 +21,7 @@ Most OmniFocus MCP servers drive the app through AppleScript or Omni Automation,
 ## Requirements
 
 - macOS with OmniFocus 4. Tested with OmniFocus 4.9.3 Standard.
-- Node.js 22.15 or newer. Nothing is compiled during installation. Node 22 prints an `ExperimentalWarning` about SQLite to stderr; it is harmless.
+- Node.js 22.15 or newer, except 23.0–23.9 (they cannot open the database without creating files next to it). Nothing is compiled during installation. Node 22 prints an `ExperimentalWarning` about SQLite to stderr; it is harmless.
 
 ## Installation
 

@@ -1,3 +1,5 @@
+import { writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   AmbiguousProjectError,
@@ -253,6 +255,25 @@ describe("createTask", () => {
     expect(r.success).toBe(true);
     expect(r.taskId).toBeUndefined();
     expect(r.warning).toMatch(/could not be confirmed.*not found/);
+    expect(r.warning).toMatch(/Do not send it again/);
+  });
+
+  it("still sends the task when the file at the database path is not a database", async () => {
+    const notADatabase = join(dirname(fx.path), "garbage.db");
+    writeFileSync(notADatabase, "this is not sqlite".repeat(100));
+    let opened = 0;
+    const r = await createTask(
+      { name: "x" },
+      depsWith(
+        async () => {
+          opened += 1;
+        },
+        { dbPath: notADatabase, pollTimeoutMs: 100 },
+      ),
+    );
+    expect(opened).toBe(1);
+    expect(r.success).toBe(true);
+    expect(r.taskId).toBeUndefined();
     expect(r.warning).toMatch(/Do not send it again/);
   });
 
