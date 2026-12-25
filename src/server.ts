@@ -137,13 +137,14 @@ export function createServer(deps: ServerDeps): McpServer {
       title: "Create OmniFocus task",
       description:
         "Create a new task in OmniFocus through its URL scheme; works without OmniFocus Pro. " +
-        "Without project the task goes to the inbox. project must be the name of one active project. " +
+        "Without project the task goes to the inbox. project must name exactly one project that is not completed or dropped. " +
         "Dates are YYYY-MM-DD; OmniFocus applies its default due and defer times. At most one tag. " +
-        "Returns { success, taskId, link }, or a warning when the new task could not be confirmed.",
+        "Returns { success, taskId, link }. A warning without taskId means the task was sent but not confirmed: " +
+        "do not send it again without checking.",
       inputSchema: {
         name: taskName.describe("Task name."),
         note: noteText.optional().describe("Task note."),
-        project: nameFilter.optional().describe("Name of an active project, case-insensitive."),
+        project: nameFilter.optional().describe("Name of a project that is not completed or dropped, case-insensitive."),
         flagged: z.boolean().optional(),
         dueDate: dateOnly.optional().describe("Due date, YYYY-MM-DD."),
         deferDate: dateOnly.optional().describe("Defer date, YYYY-MM-DD."),

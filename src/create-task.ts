@@ -1,8 +1,9 @@
 import type { DatabaseSync } from "node:sqlite";
 import { toCoreData } from "./dates.js";
 import { fold } from "./db/fold.js";
-import { DatabaseNotFoundError, SchemaMismatchError, withDatabase } from "./db/open.js";
+import { DatabaseUnavailableError, withDatabase } from "./db/open.js";
 import { queryProjects } from "./db/projects.js";
+import { sanitizeErrorMessage } from "./errors.js";
 
 export interface CreateTaskInput {
   name: string;
@@ -33,7 +34,10 @@ export interface CreateTaskDeps {
 
 export class ProjectNotFoundError extends Error {
   constructor(name: string) {
-    super(`No active project named "${name}". Use omnifocus_get_projects to see project names.`);
+    super(
+      `No project named "${name}" among projects that are not completed or dropped. ` +
+        "Use omnifocus_get_projects to see project names.",
+    );
     this.name = "ProjectNotFoundError";
   }
 }
@@ -41,7 +45,7 @@ export class ProjectNotFoundError extends Error {
 export class AmbiguousProjectError extends Error {
   constructor(name: string, folders: string[]) {
     super(
-      `Several active projects are named "${name}" (in: ${folders.join("; ")}). ` +
+      `Several projects are named "${name}" (in: ${folders.join("; ")}). ` +
         "Create the task without a project or rename one of them.",
     );
     this.name = "AmbiguousProjectError";
@@ -52,6 +56,7 @@ const DEFAULT_POLL_TIMEOUT_MS = 5000;
 const DEFAULT_POLL_INTERVAL_MS = 50;
 const CLOCK_SLACK_SECONDS = 2;
 const FINISHED_STATUSES = new Set(["done", "dropped"]);
+const DO_NOT_RESEND = "Do not send it again";
 
 export function buildAddUrl(input: CreateTaskInput): string {
   const params: [string, string][] = [["name", input.name]];
@@ -93,8 +98,8 @@ function comparable(name: string): string {
   return name.normalize("NFC").replace(/\s+/g, " ").trim();
 }
 
-function findCreated(db: DatabaseSync, name: string, addedSince: number): CreatedRow | undefined {
-  const rows = db
+function recentActions(db: DatabaseSync, addedSince: number): CreatedRow[] {
+  return db
     .prepare(
       `SELECT t.persistentIdentifier AS id, t.name AS name, pi.task AS projectId, project.name AS projectName
        FROM Task t
@@ -104,8 +109,27 @@ function findCreated(db: DatabaseSync, name: string, addedSince: number): Create
        ORDER BY t.dateAdded DESC`,
     )
     .all(addedSince) as unknown as CreatedRow[];
+}
+
+function recentActionIds(dbPath: string, addedSince: number): Set<string> {
+  try {
+    return withDatabase(dbPath, (db) => new Set(recentActions(db, addedSince).map((row) => row.id)));
+  } catch (error) {
+    if (error instanceof DatabaseUnavailableError) return new Set();
+    throw error;
+  }
+}
+
+function findCreated(
+  db: DatabaseSync,
+  name: string,
+  addedSince: number,
+  existedBefore: Set<string>,
+): CreatedRow | undefined {
   const wanted = comparable(name);
-  return rows.find((row) => row.name !== null && comparable(row.name) === wanted);
+  return recentActions(db, addedSince).find(
+    (row) => !existedBefore.has(row.id) && row.name !== null && comparable(row.name) === wanted,
+  );
 }
 
 export async function createTask(input: CreateTaskInput, deps: CreateTaskDeps): Promise<CreateTaskResult> {
@@ -115,21 +139,25 @@ export async function createTask(input: CreateTaskInput, deps: CreateTaskDeps): 
       : withDatabase(deps.dbPath, (db) => resolveProject(db, input.project as string));
 
   const startedAt = deps.now();
+  const addedSince = toCoreData(startedAt) - CLOCK_SLACK_SECONDS;
+  // a namesake created moments ago is inside the slack window and must not be taken for the new task
+  const existedBefore = recentActionIds(deps.dbPath, addedSince);
   await deps.openUrl(buildAddUrl({ ...input, project: project?.name }));
 
   const timeoutMs = deps.pollTimeoutMs ?? DEFAULT_POLL_TIMEOUT_MS;
   const intervalMs = deps.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
-  const addedSince = toCoreData(startedAt) - CLOCK_SLACK_SECONDS;
 
   let created: CreatedRow | undefined;
   for (;;) {
     try {
-      created = withDatabase(deps.dbPath, (db) => findCreated(db, input.name, addedSince));
+      created = withDatabase(deps.dbPath, (db) => findCreated(db, input.name, addedSince, existedBefore));
     } catch (error) {
-      if (error instanceof DatabaseNotFoundError || error instanceof SchemaMismatchError) {
+      if (error instanceof DatabaseUnavailableError) {
         return {
           success: true,
-          warning: `Task was sent to OmniFocus but could not be confirmed: ${error.message}`,
+          warning:
+            `Task was sent to OmniFocus but could not be confirmed: ${sanitizeErrorMessage(error)} ` +
+            `${DO_NOT_RESEND} without checking OmniFocus.`,
         };
       }
     }
@@ -138,7 +166,12 @@ export async function createTask(input: CreateTaskInput, deps: CreateTaskDeps): 
   }
 
   if (!created) {
-    return { success: true, warning: "Task was sent to OmniFocus but is not visible in the database yet." };
+    return {
+      success: true,
+      warning:
+        "Task was sent to OmniFocus but is not visible in the database yet. " +
+        `${DO_NOT_RESEND}; look for it with omnifocus_get_tasks first.`,
+    };
   }
   const result: CreateTaskResult = {
     success: true,

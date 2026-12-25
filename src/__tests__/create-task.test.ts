@@ -80,7 +80,8 @@ describe("resolveProject", () => {
     addProject(fx.db, { id: "p1", name: "Alpha" });
     expect(() => resolveProject(fx.db, "Beta")).toThrow(ProjectNotFoundError);
     expect(() => resolveProject(fx.db, "Beta")).toThrow(
-      'No active project named "Beta". Use omnifocus_get_projects to see project names.',
+      'No project named "Beta" among projects that are not completed or dropped. ' +
+        "Use omnifocus_get_projects to see project names.",
     );
   });
 
@@ -88,6 +89,11 @@ describe("resolveProject", () => {
     addProject(fx.db, { id: "p1", name: "Alpha", status: "done" });
     addProject(fx.db, { id: "p2", name: "Alpha", status: "dropped" });
     expect(() => resolveProject(fx.db, "Alpha")).toThrow(ProjectNotFoundError);
+  });
+
+  it("matches a project that is neither completed nor dropped, whatever its status is called", () => {
+    addProject(fx.db, { id: "p1", name: "Paused", status: "inactive" });
+    expect(resolveProject(fx.db, "paused")).toEqual({ id: "p1", name: "Paused" });
   });
 
   it("rejects a name shared by several active projects and lists their folders", () => {
@@ -151,8 +157,37 @@ describe("createTask", () => {
     const r = await createTask({ name: "Ghost" }, depsWith(async () => {}, { pollTimeoutMs: 100 }));
     expect(r).toEqual({
       success: true,
-      warning: "Task was sent to OmniFocus but is not visible in the database yet.",
+      warning:
+        "Task was sent to OmniFocus but is not visible in the database yet. " +
+        "Do not send it again; look for it with omnifocus_get_tasks first.",
     });
+  });
+
+  it("does not take a namesake added a second before the call for the new task", async () => {
+    addTask(fx.db, { id: "old", name: "Same", inbox: true, added: "2026-12-24T11:59:59+02:00" });
+    const r = await createTask({ name: "Same" }, depsWith(async () => {}, { pollTimeoutMs: 100 }));
+    expect(r.taskId).toBeUndefined();
+    expect(r.warning).toMatch(/not visible/);
+  });
+
+  it("waits for its own row when a namesake was created just before", async () => {
+    addTask(fx.db, { id: "old", name: "Same", inbox: true, added: "2026-12-24T11:59:58.500+02:00" });
+    let clock = start.getTime();
+    let polls = 0;
+    const r = await createTask(
+      { name: "Same" },
+      {
+        dbPath: fx.path,
+        openUrl: async () => {},
+        now: () => new Date(clock),
+        sleep: async (ms) => {
+          clock += ms;
+          polls += 1;
+          if (polls === 3) addTask(fx.db, { id: "new", name: "Same", inbox: true, added: "2026-12-24T12:00:00+02:00" });
+        },
+      },
+    );
+    expect(r.taskId).toBe("new");
   });
 
   it("does not take a project row or an older row for the new task", async () => {
@@ -218,5 +253,15 @@ describe("createTask", () => {
     expect(r.success).toBe(true);
     expect(r.taskId).toBeUndefined();
     expect(r.warning).toMatch(/could not be confirmed.*not found/);
+    expect(r.warning).toMatch(/Do not send it again/);
+  });
+
+  it("masks the home directory in the reason it could not confirm", async () => {
+    const r = await createTask(
+      { name: "x" },
+      depsWith(async () => {}, { dbPath: "/Users/someone/nowhere/OmniFocusDatabase.db" }),
+    );
+    expect(r.warning).toContain("/Users/***/nowhere/OmniFocusDatabase.db");
+    expect(r.warning).not.toContain("someone");
   });
 });

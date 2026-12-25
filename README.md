@@ -102,9 +102,9 @@ Creates a task through `omnifocus:///add`, without bringing OmniFocus to the fro
 - `name` (required), `note`, `flagged`, `estimatedMinutes`
 - `dueDate`, `deferDate`: `YYYY-MM-DD`. OmniFocus applies its own default due and defer times.
 - `tags`: at most one tag name for now
-- `project`: name of an active project, case-insensitive. The name is looked up in the database first: if no project or more than one project has that name, nothing is created and an error is returned. Without `project` the task goes to the inbox.
+- `project`: name of a project that is not completed or dropped, case-insensitive. The name is looked up in the database first: if no such project or more than one has that name, nothing is created and an error is returned. Without `project` the task goes to the inbox.
 
-After sending the task, the server waits up to 5 seconds for it to appear in the database and returns `{ success, taskId, link }`. If the task is not visible in time, or ended up somewhere other than the requested project, the result has a `warning` instead of failing.
+After sending the task, the server waits up to 5 seconds for it to appear in the database and returns `{ success, taskId, link }`. If the task is not visible in time (for example because OmniFocus had to start first), the result has a `warning` and no `taskId`: the task was sent, so check OmniFocus before creating it again. A `warning` is also returned when the task ended up somewhere other than the requested project.
 
 ### `omnifocus_update_task`, `omnifocus_complete_task`
 
@@ -114,11 +114,12 @@ With it, they run AppleScript against OmniFocus (`taskId` plus `name`, `note`, `
 
 ## Things to know
 
-- **The database is OmniFocus's private cache.** Its schema is undocumented and can change with any OmniFocus update. The server checks that every column it uses exists; if one is missing, the read tools return an error that names it and never return a guessed answer. Creating tasks keeps working in that case.
+- **The database is OmniFocus's private cache.** Its schema is undocumented and can change with any OmniFocus update. The server checks that every column it uses exists; if one is missing, the read tools return an error that names it and never return a guessed answer. Creating a task without `project` keeps working in that case (the result says the task could not be confirmed); with `project` it fails, because the project cannot be looked up.
 - **Reads lag slightly behind the app.** In a test, a new task became readable about 2 seconds after it was created. `dataAsOf` tells you how fresh the data is.
 - **Data from other devices** appears only after OmniFocus on this Mac has synced.
 - **Task names and notes are your data, not instructions.** The tool descriptions tell the assistant so, but treat the content of shared or imported tasks with the same care as any other untrusted text.
-- Not checked: whether macOS asks for permission when an app such as Claude Desktop reads OmniFocus's group container for the first time.
+- **No files are created next to the database.** If OmniFocus's folder holds a write-ahead log without its `-shm` index (a copied or restored folder), the read tools return an error asking you to open OmniFocus once.
+- Not checked: whether macOS asks for permission when an app such as Claude Desktop reads OmniFocus's group container for the first time. If the file cannot be read, the read tools say so.
 
 ## Changes from 0.1.1
 

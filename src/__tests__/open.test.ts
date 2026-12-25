@@ -1,8 +1,16 @@
-import { existsSync, readdirSync, utimesSync } from "node:fs";
-import { dirname } from "node:path";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import { DatabaseNotFoundError, SchemaMismatchError, dataAsOf, withDatabase } from "../db/open.js";
+import {
+  DatabaseNotFoundError,
+  DatabaseNotReadableError,
+  DatabaseUnavailableError,
+  IncompleteWalError,
+  SchemaMismatchError,
+  dataAsOf,
+  withDatabase,
+} from "../db/open.js";
 import { findMissingColumns } from "../db/schema.js";
 import { addTask, createFixture, type Fixture } from "./helpers/fixture.js";
 
@@ -60,6 +68,52 @@ describe("withDatabase", () => {
     expect(() => withDatabase("/nonexistent/x.db", () => 1)).toThrow(
       "OmniFocus database not found at /nonexistent/x.db. Set OMNIFOCUS_DB_PATH if it lives elsewhere.",
     );
+  });
+
+  it("tells a database it may not read from one that is not there", () => {
+    fx = createFixture({ dirName: "locked" });
+    fx.db.close();
+    const dir = dirname(fx.path);
+    chmodSync(dir, 0o000);
+    try {
+      const run = () => withDatabase(fx!.path, () => 1);
+      expect(run).toThrow(DatabaseNotReadableError);
+      expect(run).toThrow(/cannot be read/);
+      expect(run).not.toThrow(DatabaseNotFoundError);
+    } finally {
+      chmodSync(dir, 0o700);
+    }
+  });
+
+  it("gives every reason the database is unusable one common type", () => {
+    expect(() => withDatabase("/nonexistent/x.db", () => 1)).toThrow(DatabaseUnavailableError);
+  });
+
+  it("reads past an empty -wal that has no -shm without creating one", () => {
+    fx = createFixture();
+    addTask(fx.db, { id: "t1", name: "A", inbox: true });
+    fx.db.close();
+    writeFileSync(fx.path + "-wal", "");
+    const before = readdirSync(dirname(fx.path)).sort();
+    expect(before).toEqual(["OmniFocusDatabase.db", "OmniFocusDatabase.db-wal"]);
+    expect(withDatabase(fx.path, countTasks)).toEqual({ c: 1 });
+    expect(readdirSync(dirname(fx.path)).sort()).toEqual(before);
+  });
+
+  it("refuses a -wal with content but no -shm instead of creating the -shm", () => {
+    fx = createFixture({ wal: true });
+    addTask(fx.db, { id: "t1", name: "A", inbox: true });
+    const copyDir = join(dirname(fx.path), "copy");
+    mkdirSync(copyDir);
+    const copy = join(copyDir, "OmniFocusDatabase.db");
+    copyFileSync(fx.path, copy);
+    copyFileSync(fx.path + "-wal", copy + "-wal");
+    const before = readdirSync(copyDir).sort();
+    expect(before).toEqual(["OmniFocusDatabase.db", "OmniFocusDatabase.db-wal"]);
+    const run = () => withDatabase(copy, countTasks);
+    expect(run).toThrow(IncompleteWalError);
+    expect(run).toThrow(/Open OmniFocus/);
+    expect(readdirSync(copyDir).sort()).toEqual(before);
   });
 
   it("reports missing columns by name and does not run the callback", () => {

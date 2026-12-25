@@ -27,7 +27,7 @@ export function escapeAppleScriptString(s: string): string {
     .replace(/\t/g, "\\t");
 }
 
-// AppleScript's date "<text>" coercion depends on the system locale, so the date is assembled from numbers
+// the date "<text>" coercion depends on the system locale, so the date is assembled from numbers
 export function appleScriptDateLines(variable: string, isoDate: string): string[] {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate);
   if (!match) throw new AppleScriptError(`Date must be YYYY-MM-DD, got "${isoDate}".`);

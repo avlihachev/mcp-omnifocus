@@ -4,14 +4,38 @@ import { pathToFileURL } from "node:url";
 import { formatLocalIso } from "../dates.js";
 import { findMissingColumns } from "./schema.js";
 
-export class DatabaseNotFoundError extends Error {
+export class DatabaseUnavailableError extends Error {}
+
+export class DatabaseNotFoundError extends DatabaseUnavailableError {
   constructor(dbPath: string) {
     super(`OmniFocus database not found at ${dbPath}. Set OMNIFOCUS_DB_PATH if it lives elsewhere.`);
     this.name = "DatabaseNotFoundError";
   }
 }
 
-export class SchemaMismatchError extends Error {
+export class DatabaseNotReadableError extends DatabaseUnavailableError {
+  constructor(dbPath: string, code: string | undefined) {
+    super(
+      `OmniFocus database at ${dbPath} cannot be read (${code ?? "unknown error"}). ` +
+        "macOS may be keeping the app that runs this server away from other apps' data; " +
+        "check its permissions under System Settings > Privacy & Security.",
+    );
+    this.name = "DatabaseNotReadableError";
+  }
+}
+
+export class IncompleteWalError extends DatabaseUnavailableError {
+  constructor(dbPath: string) {
+    super(
+      `OmniFocus database at ${dbPath} has a write-ahead log without its -shm index file. ` +
+        "Reading it would create that file in OmniFocus's folder, which this server never does. " +
+        "Open OmniFocus once and try again.",
+    );
+    this.name = "IncompleteWalError";
+  }
+}
+
+export class SchemaMismatchError extends DatabaseUnavailableError {
   readonly missing: string[];
 
   constructor(missing: string[]) {
@@ -51,15 +75,32 @@ function isSqliteError(error: unknown): boolean {
   return error instanceof Error && (error as NodeJS.ErrnoException).code === "ERR_SQLITE_ERROR";
 }
 
-export function withDatabase<T>(dbPath: string, fn: (db: DatabaseSync) => T): T {
-  if (!existsSync(dbPath)) throw new DatabaseNotFoundError(dbPath);
+function assertReadable(dbPath: string): void {
+  try {
+    statSync(dbPath);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === "ENOTDIR") throw new DatabaseNotFoundError(dbPath);
+    throw new DatabaseNotReadableError(dbPath, code);
+  }
+}
+
+// a plain read-only open creates whichever of -wal and -shm is missing, so it is used only when both exist
+function mustReadImmutable(dbPath: string): boolean {
   const walPath = `${dbPath}-wal`;
-  // a plain read-only open of a WAL database without its -wal creates -wal and -shm next to it
-  if (existsSync(walPath)) return read(dbPath, false, fn);
+  if (!existsSync(walPath)) return true;
+  if (existsSync(`${dbPath}-shm`)) return false;
+  if (statSync(walPath).size === 0) return true;
+  throw new IncompleteWalError(dbPath);
+}
+
+export function withDatabase<T>(dbPath: string, fn: (db: DatabaseSync) => T): T {
+  assertReadable(dbPath);
+  if (!mustReadImmutable(dbPath)) return read(dbPath, false, fn);
   try {
     return read(dbPath, true, fn);
   } catch (error) {
-    if (isSqliteError(error) && existsSync(walPath)) return read(dbPath, false, fn);
+    if (isSqliteError(error) && !mustReadImmutable(dbPath)) return read(dbPath, false, fn);
     throw error;
   }
 }

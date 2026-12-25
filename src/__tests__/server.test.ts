@@ -211,7 +211,7 @@ describe("omnifocus_create_task", () => {
     await connect();
     const result = await call("omnifocus_create_task", { name: "x", project: "Nope" });
     expect(result.isError).toBe(true);
-    expect(result.json.error).toMatch(/No active project named "Nope"/);
+    expect(result.json.error).toMatch(/No project named "Nope"/);
     expect(opened).toEqual([]);
   });
 });
