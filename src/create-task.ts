@@ -58,13 +58,18 @@ const CLOCK_SLACK_SECONDS = 2;
 const FINISHED_STATUSES = new Set(["done", "dropped"]);
 const DO_NOT_RESEND = "Do not send it again";
 
+// "2026-12-31 15:30" is the form checked against OmniFocus 4.9.3; the T separator was not
+function urlDate(value: string): string {
+  return value.replace("T", " ");
+}
+
 export function buildAddUrl(input: CreateTaskInput): string {
   const params: [string, string][] = [["name", input.name]];
   if (input.note !== undefined) params.push(["note", input.note]);
   params.push(["autosave", "true"]);
   if (input.flagged) params.push(["flag", "true"]);
-  if (input.dueDate !== undefined) params.push(["due", input.dueDate]);
-  if (input.deferDate !== undefined) params.push(["defer", input.deferDate]);
+  if (input.dueDate !== undefined) params.push(["due", urlDate(input.dueDate)]);
+  if (input.deferDate !== undefined) params.push(["defer", urlDate(input.deferDate)]);
   if (input.estimatedMinutes !== undefined) params.push(["estimate", `${input.estimatedMinutes}m`]);
   if (input.tags?.[0] !== undefined) params.push(["context", input.tags[0]]);
   if (input.project !== undefined) params.push(["project", input.project]);
@@ -93,9 +98,8 @@ interface CreatedRow {
   projectName: string | null;
 }
 
-// omnifocus may trim a title or turn its line breaks into spaces
 function comparable(name: string): string {
-  return name.normalize("NFC").replace(/\s+/g, " ").trim();
+  return name.normalize("NFC").trim();
 }
 
 function recentActions(db: DatabaseSync, addedSince: number): CreatedRow[] {

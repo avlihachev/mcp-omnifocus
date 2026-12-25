@@ -189,11 +189,23 @@ describe("omnifocus_create_task", () => {
     expect(json).toEqual({ success: true, taskId: "new.1", link: "omnifocus:///task/new.1" });
   });
 
-  it("rejects two tags, a date with time and an impossible date without opening anything", async () => {
+  it("accepts a due and defer date with a time", async () => {
+    await connect();
+    await call("omnifocus_create_task", { name: "x", dueDate: "2026-12-31 15:30", deferDate: "2026-12-30T09:15" });
+    expect(opened).toEqual([
+      "omnifocus:///add?name=x&autosave=true&due=2026-12-31%2015%3A30&defer=2026-12-30%2009%3A15",
+    ]);
+  });
+
+  it("rejects two tags, malformed times and an impossible date without opening anything", async () => {
     await connect();
     const cases: Record<string, unknown>[] = [
       { name: "x", tags: ["a", "b"] },
-      { name: "x", dueDate: "2026-12-31T10:00" },
+      { name: "x", dueDate: "2026-12-31T10:00:00" },
+      { name: "x", dueDate: "2026-12-31T10:00Z" },
+      { name: "x", dueDate: "2026-12-31 24:00" },
+      { name: "x", deferDate: "2026-12-31 10:60" },
+      { name: "x", dueDate: "2026-12-31 9:00" },
       { name: "x", deferDate: "2026-02-30" },
       { name: "" },
       { name: "   " },
@@ -249,6 +261,13 @@ describe("update and complete", () => {
       const result = await call("omnifocus_complete_task", { taskId });
       expect(result.isError, taskId).toBe(true);
     }
+    expect(scripts).toEqual([]);
+  });
+
+  it("keeps update to whole dates", async () => {
+    await connect({ appleScriptEnabled: true });
+    const result = await call("omnifocus_update_task", { taskId: "a.1", dueDate: "2027-01-05 10:00" });
+    expect(result.isError).toBe(true);
     expect(scripts).toEqual([]);
   });
 

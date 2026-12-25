@@ -54,6 +54,12 @@ describe("buildAddUrl", () => {
     expect(buildAddUrl({ name: "x" })).toBe("omnifocus:///add?name=x&autosave=true");
   });
 
+  it("sends a date with a time in the form OmniFocus was seen to accept, whichever separator came in", () => {
+    const expected = "omnifocus:///add?name=x&autosave=true&due=2026-12-31%2015%3A30&defer=2026-12-30%2009%3A15";
+    expect(buildAddUrl({ name: "x", dueDate: "2026-12-31 15:30", deferDate: "2026-12-30 09:15" })).toBe(expected);
+    expect(buildAddUrl({ name: "x", dueDate: "2026-12-31T15:30", deferDate: "2026-12-30T09:15" })).toBe(expected);
+  });
+
   it("does not flag when flagged is false", () => {
     expect(buildAddUrl({ name: "x", flagged: false })).toBe("omnifocus:///add?name=x&autosave=true");
   });
@@ -147,12 +153,20 @@ describe("createTask", () => {
     expect(r.taskId).toBe("late");
   });
 
-  it("finds a name with special characters, also when OmniFocus trims it or folds its line breaks", async () => {
-    const name = "  Buy milk & eggs #2 100% a+b\nline 🙂 ";
+  it("finds a name with special characters and a line break, stored as sent apart from outer spaces", async () => {
+    const name = "  Buy milk & eggs #2 100% a+b = c ? 🙂\nsecond line ";
     const openUrl = async () => {
-      addTask(fx.db, { id: "s", name: "Buy milk & eggs #2 100% a+b line 🙂", inbox: true, added: "2026-12-24T12:00:01+02:00" });
+      addTask(fx.db, { id: "s", name: name.trim(), inbox: true, added: "2026-12-24T12:00:01+02:00" });
     };
     expect((await createTask({ name }, depsWith(openUrl))).taskId).toBe("s");
+  });
+
+  it("does not take a row whose name differs inside for the new task", async () => {
+    const openUrl = async () => {
+      addTask(fx.db, { id: "other", name: "Buy milk now", inbox: true, added: "2026-12-24T12:00:01+02:00" });
+    };
+    const r = await createTask({ name: "Buy milk\nnow" }, depsWith(openUrl, { pollTimeoutMs: 100 }));
+    expect(r.taskId).toBeUndefined();
   });
 
   it("reports when the row does not appear", async () => {

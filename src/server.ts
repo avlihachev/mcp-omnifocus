@@ -37,6 +37,10 @@ const dateOnly = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, "must be a date as YYYY-MM-DD, without a time")
   .refine(isCalendarDate, "is not a real calendar date");
+const dateWithOptionalTime = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}([ T]([01]\d|2[0-3]):[0-5]\d)?$/, "must be YYYY-MM-DD or YYYY-MM-DD HH:MM")
+  .refine((value) => isCalendarDate(value.slice(0, 10)), "is not a real calendar date");
 const taskId = z
   .string()
   .regex(/^[A-Za-z0-9_.-]{1,100}$/, "must be an OmniFocus task id as returned by omnifocus_get_tasks");
@@ -138,7 +142,8 @@ export function createServer(deps: ServerDeps): McpServer {
       description:
         "Create a new task in OmniFocus through its URL scheme; works without OmniFocus Pro. " +
         "Without project the task goes to the inbox. project must name exactly one project that is not completed or dropped. " +
-        "Dates are YYYY-MM-DD; OmniFocus applies its default due and defer times. At most one tag. " +
+        "Dates are YYYY-MM-DD or YYYY-MM-DD HH:MM in local time; without a time OmniFocus applies its default. " +
+        "At most one tag, because OmniFocus's URL scheme keeps only one. " +
         "Returns { success, taskId, link }. A warning without taskId means the task was sent but not confirmed: " +
         "do not send it again without checking.",
       inputSchema: {
@@ -146,10 +151,10 @@ export function createServer(deps: ServerDeps): McpServer {
         note: noteText.optional().describe("Task note."),
         project: nameFilter.optional().describe("Name of a project that is not completed or dropped, case-insensitive."),
         flagged: z.boolean().optional(),
-        dueDate: dateOnly.optional().describe("Due date, YYYY-MM-DD."),
-        deferDate: dateOnly.optional().describe("Defer date, YYYY-MM-DD."),
+        dueDate: dateWithOptionalTime.optional().describe("Due date, YYYY-MM-DD or YYYY-MM-DD HH:MM (local time)."),
+        deferDate: dateWithOptionalTime.optional().describe("Defer date, YYYY-MM-DD or YYYY-MM-DD HH:MM (local time)."),
         estimatedMinutes: z.number().int().min(1).max(100000).optional(),
-        tags: z.array(z.string().min(1).max(200)).max(1).optional().describe("Tag names; at most one for now."),
+        tags: z.array(z.string().min(1).max(200)).max(1).optional().describe("Tag names; at most one."),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },

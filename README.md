@@ -100,8 +100,8 @@ Returns `{ dataAsOf, count, tags }` for tags that are not hidden. Each tag has `
 Creates a task through `omnifocus:///add`, without bringing OmniFocus to the front.
 
 - `name` (required), `note`, `flagged`, `estimatedMinutes`
-- `dueDate`, `deferDate`: `YYYY-MM-DD`. OmniFocus applies its own default due and defer times.
-- `tags`: at most one tag name for now
+- `dueDate`, `deferDate`: `YYYY-MM-DD` or `YYYY-MM-DD HH:MM` in local time. Without a time OmniFocus applies its own default due and defer times.
+- `tags`: at most one tag name. OmniFocus's URL scheme keeps only one tag per new task.
 - `project`: name of a project that is not completed or dropped, case-insensitive. The name is looked up in the database first: if no such project or more than one has that name, nothing is created and an error is returned. Without `project` the task goes to the inbox.
 
 After sending the task, the server waits up to 5 seconds for it to appear in the database and returns `{ success, taskId, link }`. If the task is not visible in time (for example because OmniFocus had to start first), the result has a `warning` and no `taskId`: the task was sent, so check OmniFocus before creating it again. A `warning` is also returned when the task ended up somewhere other than the requested project.
